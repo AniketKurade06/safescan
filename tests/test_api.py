@@ -112,8 +112,10 @@ def test_api_returns_400_for_ssrf_invalid_validation_and_unauthorized_exposure()
     for blocked in ("http://127.0.0.1", "http://169.254.169.254"):
         r = client.post("/api/scan", json={"url": blocked})
         assert r.status_code == 400
+        assert r.json()["detail"] == "This address is not allowed"
         assert "127.0.0.1" not in r.text
         assert "169.254.169.254" not in r.text
+        assert "[redacted-ip]" not in r.text
         assert "Traceback" not in r.text
 
     # Unauthorised exposure checks -> 400

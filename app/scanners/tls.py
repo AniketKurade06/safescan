@@ -5,6 +5,8 @@ from __future__ import annotations
 import socket
 import ssl
 import time
+
+import certifi
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -72,7 +74,8 @@ def default_cert_probe(
     port: int = 443,
 ) -> CertProbeResult:
     """Verify TLS certificate validity, expiry, trust, and hostname on validated IPs."""
-    ctx = ssl.create_default_context(cafile=cafile)
+    resolved_cafile = cafile if cafile is not None else certifi.where()
+    ctx = ssl.create_default_context(cafile=resolved_cafile)
     ctx.check_hostname = True
     ctx.verify_mode = ssl.CERT_REQUIRED
 

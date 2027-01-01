@@ -233,6 +233,31 @@ def test_tls_probes_use_validated_ip_without_dns_lookup(monkeypatch: pytest.Monk
     assert all(ip == "93.184.216.34" for ip in connected_ips)
 
 
+def test_default_cert_probe_uses_certifi_bundle(monkeypatch: pytest.MonkeyPatch) -> None:
+    import certifi
+
+    captured: dict[str, object] = {}
+    real_create = ssl.create_default_context
+
+    def spy_create(*args, **kwargs):
+        captured["cafile"] = kwargs.get("cafile")
+        ctx = real_create(*args, **kwargs)
+        captured["check_hostname"] = ctx.check_hostname
+        captured["verify_mode"] = ctx.verify_mode
+        return ctx
+
+    def fake_open(ip: str, port: int, timeout: float):
+        raise ConnectionRefusedError("mock refused")
+
+    monkeypatch.setattr(ssl, "create_default_context", spy_create)
+    monkeypatch.setattr("app.scanners.tls._open_tcp_to_ip", fake_open)
+
+    default_cert_probe(_target("example.com"), timeout=1.0)
+    assert captured["cafile"] == certifi.where()
+    assert captured["check_hostname"] is True
+    assert captured["verify_mode"] == ssl.CERT_REQUIRED
+
+
 def test_real_local_tls_self_signed_and_wrong_hostname_fail(tmp_path) -> None:
     openssl = _find_openssl()
     if not openssl:

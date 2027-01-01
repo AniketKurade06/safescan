@@ -131,7 +131,19 @@ def create_app(
         except AuthorizationRequiredError as exc:
             return _error_response(400, "Authorization required", str(exc))
         except SSRFError as exc:
-            return _error_response(400, "Blocked or invalid URL", _strip_ips(str(exc)))
+            message = str(exc)
+            lowered = message.lower()
+            if (
+                "not a public routable address" in lowered
+                or "blocked address" in lowered
+                or "localhost" in lowered
+                or _IPV4_RE.search(message)
+                or _IPV6_RE.search(message)
+            ):
+                return _error_response(
+                    400, "Blocked or invalid URL", "This address is not allowed"
+                )
+            return _error_response(400, "Blocked or invalid URL", _strip_ips(message))
         except ScanTimeoutError:
             return _error_response(
                 504,
