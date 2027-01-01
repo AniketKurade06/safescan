@@ -44,6 +44,7 @@ class SafeResponse:
     raw_headers: list[tuple[str, str]]
     body: bytes
     redirect_chain: list[str] = field(default_factory=list)
+    redirect_headers: list[tuple[str, list[tuple[str, str]]]] = field(default_factory=list)
     pinned_ip: str = ""
     content_encoding: str = ""
 
@@ -186,6 +187,7 @@ class SafeFetcher:
         limit = max_bytes if max_bytes is not None else self.settings.max_html_bytes
         current_url = raw_url
         redirect_chain: list[str] = []
+        redirect_headers: list[tuple[str, list[tuple[str, str]]]] = []
         hops = 0
 
         while True:
@@ -245,6 +247,7 @@ class SafeFetcher:
                                         f"Exceeded maximum redirects ({self.settings.max_redirects})"
                                     )
                                 redirect_chain.append(target.url)
+                                redirect_headers.append((target.url, raw_headers))
                                 redirect_next = urljoin(target.url, header_map["location"])
                                 break
 
@@ -272,6 +275,7 @@ class SafeFetcher:
                                 raw_headers=raw_headers,
                                 body=body,
                                 redirect_chain=redirect_chain,
+                                redirect_headers=redirect_headers,
                                 pinned_ip=ip,
                                 content_encoding=encoding,
                             )
