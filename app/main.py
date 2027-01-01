@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import DEFAULT_SETTINGS, Settings
 from app.orchestrator import AuthorizationRequiredError, run_scan
@@ -26,6 +28,7 @@ logger = logging.getLogger("safescan")
 
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _IPV6_RE = re.compile(r"(?:\b|\[)(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:\b|\])")
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
 def _configure_logging() -> None:
@@ -88,6 +91,13 @@ def create_app(
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    if _STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
+
+        @app.get("/")
+        async def index() -> FileResponse:
+            return FileResponse(_STATIC_DIR / "index.html")
 
     @app.post(
         "/api/scan",

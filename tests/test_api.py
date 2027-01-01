@@ -187,3 +187,54 @@ def test_api_rate_limit_cannot_be_bypassed_by_spoofing_xff() -> None:
         headers={"X-Forwarded-For": "9.9.9.9, 203.0.113.10"},
     )
     assert r_spoof.status_code == 429
+
+
+def test_invalid_certificate_on_main_page_returns_not_rated_report() -> None:
+    import ssl
+
+    def cert_fail_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("certificate has expired", request=request) from ssl.SSLCertVerificationError(
+            "certificate has expired"
+        )
+
+    fetcher = SafeFetcher(
+        resolver=lambda host, port: ["93.184.216.34"],
+        client_factory=lambda timeout: httpx.AsyncClient(
+            transport=httpx.MockTransport(cert_fail_handler),
+            trust_env=False,
+            follow_redirects=False,
+            verify=True,
+            timeout=timeout,
+        ),
+    )
+
+    resp = asyncio.run(
+        run_scan(
+            "https://expired.example.com/",
+            resolver=lambda host, port: ["93.184.216.34"],
+            fetcher=fetcher,
+        )
+    )
+    assert resp.overall_score is None
+    assert resp.rating == "Not rated"
+    assert resp.incomplete is True
+    assert resp.low_security_aspects == ["tls"]
+    assert resp.categories["tls"].issues == ["No valid HTTPS"]
+    assert len(resp.remediations) == 1
+    assert resp.remediations[0].issue == "No valid HTTPS"
+    for cat in ("headers", "cookies", "cors_exposure", "frontend"):
+        assert len(resp.categories[cat].not_tested) == 1
+
+
+def test_static_ui_served_and_never_uses_unsafe_html_sinks() -> None:
+    from pathlib import Path
+
+    app = create_app()
+    client = TestClient(app)
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "SafeScan" in r.text
+
+    js = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+        assert forbidden not in js

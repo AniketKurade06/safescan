@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-RatingBadge = Literal["Strong", "Moderate", "Weak", "Critical"]
+RatingBadge = Literal["Strong", "Moderate", "Weak", "Critical", "Not rated"]
 CheckStatus = Literal["failed", "passed", "not_tested", "skipped", "info"]
 CategoryName = Literal["headers", "tls", "cookies", "cors_exposure", "frontend"]
 
@@ -69,7 +69,7 @@ class ScanResponse(BaseModel):
 
     target: str
     scanned_at: datetime
-    overall_score: float = Field(ge=0.0, le=10.0)
+    overall_score: float | None = Field(default=None, ge=0.0, le=10.0)
     rating: RatingBadge
     incomplete: bool = False
     score_capped: bool = False

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 import time
 import zlib
 from collections.abc import AsyncIterator, Callable
@@ -31,6 +32,36 @@ class TooManyRedirectsError(FetchError):
 
 class ScanTimeoutError(FetchError):
     """Raised when a request exceeds the per-request or total scan deadline."""
+
+
+class CertificateValidationError(FetchError):
+    """Raised when a TLS certificate is expired, self-signed, or wrong-hostname."""
+
+
+def _is_cert_validation_error(exc: BaseException) -> bool:
+    """Inspect an exception chain to identify TLS certificate validation failures."""
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, ssl.SSLCertVerificationError):
+            return True
+        if isinstance(cur, ssl.SSLError):
+            msg = str(cur).lower()
+            if any(
+                token in msg
+                for token in (
+                    "certificate",
+                    "cert ",
+                    "self-signed",
+                    "expired",
+                    "hostname",
+                    "verify failed",
+                )
+            ):
+                return True
+        cur = cur.__cause__ or cur.__context__
+    return False
 
 
 @dataclass
@@ -282,6 +313,99 @@ class SafeFetcher:
                 except (SSRFError, ResponseTooLargeError, TooManyRedirectsError, ScanTimeoutError):
                     raise
                 except (httpx.ConnectError, httpx.NetworkError, httpx.ConnectTimeout) as exc:
+                    if _is_cert_validation_error(exc):
+                        raise CertificateValidationError(
+                            f"TLS certificate validation failed: {exc}"
+                        ) from exc
+                    last_error = exc
+                    continue
+                except (httpx.TimeoutException, asyncio.TimeoutError) as exc:
+                    raise ScanTimeoutError(f"Request timed out: {exc}") from exc
+                except httpx.HTTPError as exc:
+                    raise FetchError(f"HTTP request failed: {exc}") from exc
+
+            if redirect_next is not None:
+                current_url = redirect_next
+                continue
+
+            if isinstance(last_error, httpx.ConnectTimeout):
+                raise ScanTimeoutError(f"Request timed out: {last_error}") from last_error
+            raise FetchError(f"HTTP request failed: {last_error}") from last_error
+
+    async def probe_redirects(
+        self,
+        raw_url: str,
+        *,
+        stop_on_https: bool = True,
+        deadline: float | None = None,
+    ) -> tuple[str, int, list[str]]:
+        """Follow redirects reading ONLY status code and Location header (never body).
+
+        Validates every hop with SSRF checks and pins to validated IPs.
+        Returns (final_url, status_code, redirect_chain).
+        """
+        current_url = raw_url
+        redirect_chain: list[str] = []
+        hops = 0
+
+        while True:
+            target = validate_url_and_resolve(
+                current_url,
+                settings=self.settings,
+                resolver=self.resolver,
+            )
+            req_headers = {
+                "User-Agent": "SafeScan/1.0 (+passive-security-check)",
+                "Connection": "close",
+                "Host": _build_host_header(target),
+            }
+            extensions: dict[str, object] = {}
+            if target.scheme == "https":
+                extensions["sni_hostname"] = target.hostname
+
+            redirect_next: str | None = None
+            last_error: Exception | None = None
+
+            for ip in target.resolved_ips:
+                timeout = self._compute_timeout(deadline)
+                pinned_url = _build_pinned_url(target, ip)
+                try:
+                    async with self.client_factory(timeout) as client:
+                        async with client.stream(
+                            "GET",
+                            pinned_url,
+                            headers=req_headers,
+                            extensions=extensions,
+                        ) as resp:
+                            status_code = resp.status_code
+                            location = resp.headers.get("location")
+                            if status_code in _REDIRECT_STATUSES and location:
+                                hops += 1
+                                if hops > self.settings.max_redirects:
+                                    raise TooManyRedirectsError(
+                                        f"Exceeded maximum redirects ({self.settings.max_redirects})"
+                                    )
+                                redirect_chain.append(target.url)
+                                next_url = urljoin(target.url, location)
+                                # Validate the redirect target immediately via SSRF check
+                                next_target = validate_url_and_resolve(
+                                    next_url,
+                                    settings=self.settings,
+                                    resolver=self.resolver,
+                                )
+                                if stop_on_https and next_target.scheme == "https":
+                                    return next_target.url, status_code, redirect_chain
+                                redirect_next = next_target.url
+                                break
+                            # Do NOT read body — return immediately with status only
+                            return target.url, status_code, redirect_chain
+                except (SSRFError, TooManyRedirectsError, ScanTimeoutError):
+                    raise
+                except (httpx.ConnectError, httpx.NetworkError, httpx.ConnectTimeout) as exc:
+                    if _is_cert_validation_error(exc):
+                        raise CertificateValidationError(
+                            f"TLS certificate validation failed: {exc}"
+                        ) from exc
                     last_error = exc
                     continue
                 except (httpx.TimeoutException, asyncio.TimeoutError) as exc:

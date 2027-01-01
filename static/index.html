@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeScan — Passive Web Security Posture Checker</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>SafeScan</h1>
+      <p class="subtitle">One-click passive web security posture &amp; exposure checker</p>
+    </header>
+
+    <section class="card scan-form">
+      <form id="scan-form" novalidate>
+        <div class="input-row">
+          <input
+            id="url-input"
+            type="url"
+            placeholder="https://example.com"
+            autocomplete="off"
+            required
+          >
+          <button id="scan-button" type="submit" class="primary">Scan</button>
+        </div>
+        <div class="checkboxes">
+          <label class="checkbox-label">
+            <input id="exposure-checkbox" type="checkbox">
+            <span>Include root exposure checks (<code>/.env</code>, <code>/.git/config</code>)</span>
+          </label>
+          <label class="checkbox-label sub">
+            <input id="authorized-checkbox" type="checkbox" disabled>
+            <span>I am authorised to test this site</span>
+          </label>
+        </div>
+      </form>
+    </section>
+
+    <div id="status-banner" class="banner info hidden" role="status"></div>
+    <div id="error-banner" class="banner error hidden" role="alert"></div>
+
+    <section id="results" class="hidden">
+      <div class="card">
+        <div class="summary-header">
+          <div>
+            <div class="score-block">
+              <span id="overall-score" class="score-value">--</span>
+              <span id="rating-badge" class="badge not-rated">Not rated</span>
+            </div>
+            <div id="scan-meta" class="meta-line"></div>
+          </div>
+          <div class="actions">
+            <button id="download-json" type="button" class="secondary">Download JSON</button>
+            <button id="download-md" type="button" class="secondary">Download Markdown</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="incomplete-banner" class="banner warning hidden">
+        <strong>Incomplete scan:</strong> One or more checks could not be tested. Untested checks are never counted as passed.
+      </div>
+      <div id="cap-banner" class="banner error hidden"></div>
+
+      <section id="low-section" class="card hidden">
+        <h2 class="section-title">Needs Attention (Low Security Aspects)</h2>
+        <div id="low-list"></div>
+      </section>
+
+      <section id="remediations-section" class="card hidden">
+        <h2 class="section-title">Actionable Fix Snippets</h2>
+        <div id="remediations-list"></div>
+      </section>
+
+      <details id="passed-details" class="collapsible">
+        <summary id="passed-summary">Passed Checks (0)</summary>
+        <ul id="passed-list" class="finding-list"></ul>
+      </details>
+
+      <details id="skipped-details" class="collapsible">
+        <summary id="skipped-summary">Skipped Checks (0)</summary>
+        <ul id="skipped-list" class="finding-list"></ul>
+      </details>
+
+      <details id="not-tested-details" class="collapsible">
+        <summary id="not-tested-summary">Not Tested Checks (0)</summary>
+        <ul id="not-tested-list" class="finding-list"></ul>
+      </details>
+
+      <details id="info-details" class="collapsible hidden">
+        <summary id="info-summary">Informational Notes (0)</summary>
+        <ul id="info-list" class="finding-list"></ul>
+      </details>
+    </section>
+
+    <section class="card disclaimer">
+      <strong>Passive vs. Active Security Disclaimer:</strong>
+      SafeScan performs non-intrusive external configuration and exposure checks only.
+      It does not run active exploitation payloads or guarantee detection of deep server-side
+      vulnerabilities such as SQL Injection, RCE, or IDOR, which require explicit authorization
+      and active DAST or manual penetration testing.
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

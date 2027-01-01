@@ -240,10 +240,9 @@ async def _check_http_redirect(
     )
 
     try:
-        resp = await active_fetcher.fetch(
+        final_url, status_code, _ = await active_fetcher.probe_redirects(
             http_url,
-            max_bytes=min(settings.max_exposure_bytes, 16 * 1024),
-            follow_redirects=True,
+            stop_on_https=True,
             deadline=deadline,
         )
     except SSRFError as exc:
@@ -263,12 +262,12 @@ async def _check_http_redirect(
             owasp_ref=_OWASP_CRYPTO,
         )
 
-    if resp.final_url.lower().startswith("https://"):
+    if final_url.lower().startswith("https://"):
         return Finding(
             check_id="tls.http_redirect_passed",
             title="HTTP redirects to HTTPS",
             status="passed",
-            evidence=f"{http_url} upgraded to {resp.final_url}",
+            evidence=f"{http_url} upgraded to {final_url}",
             owasp_ref=_OWASP_CRYPTO,
         )
 
@@ -277,7 +276,7 @@ async def _check_http_redirect(
         title="HTTP does not redirect to HTTPS",
         status="failed",
         deduction=DEDUCTIONS["tls.no_http_redirect"],
-        evidence=f"{http_url} stayed on {resp.final_url} (HTTP {resp.status_code})",
+        evidence=f"{http_url} stayed on {final_url} (HTTP {status_code})",
         owasp_ref=_OWASP_CRYPTO,
     )
 

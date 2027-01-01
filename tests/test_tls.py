@@ -258,6 +258,79 @@ def test_default_cert_probe_uses_certifi_bundle(monkeypatch: pytest.MonkeyPatch)
     assert captured["verify_mode"] == ssl.CERT_REQUIRED
 
 
+def test_http_redirect_probe_never_reads_body_and_validates_ssrf() -> None:
+    body_read = False
+
+    class _ExplodingBodyStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            nonlocal body_read
+            body_read = True
+            raise AssertionError("probe_redirects must never read the response body")
+            yield b""  # pragma: no cover
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.scheme == "http":
+            return httpx.Response(
+                301,
+                headers={"Location": "https://example.com/"},
+                stream=_ExplodingBodyStream(),
+            )
+        raise AssertionError("Should stop immediately upon upgrading to https://")
+
+    fetcher = SafeFetcher(
+        resolver=lambda host, port: ["93.184.216.34"],
+        client_factory=lambda timeout: httpx.AsyncClient(
+            transport=httpx.MockTransport(ok_handler),
+            trust_env=False,
+            follow_redirects=False,
+            timeout=timeout,
+        ),
+    )
+
+    findings = asyncio.run(
+        scan_tls(
+            _target("example.com"),
+            fetcher=fetcher,
+            cert_probe=lambda t, timeout: CertProbeResult(status="passed", evidence="ok"),
+            legacy_probe=lambda t, ver, label, timeout: LegacyTlsResult(
+                version=label, status="passed", evidence=f"{label}: rejected"
+            ),
+        )
+    )
+    assert body_read is False
+    assert _by_id(findings)["tls.http_redirect_passed"].status == "passed"
+
+    # Redirect to internal IP must still be blocked by SSRF rules
+    def ssrf_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            302,
+            headers={"Location": "http://127.0.0.1/secret"},
+            stream=_ExplodingBodyStream(),
+        )
+
+    ssrf_fetcher = SafeFetcher(
+        resolver=lambda host, port: ["93.184.216.34"] if host == "example.com" else ["127.0.0.1"],
+        client_factory=lambda timeout: httpx.AsyncClient(
+            transport=httpx.MockTransport(ssrf_handler),
+            trust_env=False,
+            follow_redirects=False,
+            timeout=timeout,
+        ),
+    )
+    ssrf_findings = asyncio.run(
+        scan_tls(
+            _target("example.com"),
+            fetcher=ssrf_fetcher,
+            cert_probe=lambda t, timeout: CertProbeResult(status="passed", evidence="ok"),
+            legacy_probe=lambda t, ver, label, timeout: LegacyTlsResult(
+                version=label, status="passed", evidence=f"{label}: rejected"
+            ),
+        )
+    )
+    assert body_read is False
+    assert _by_id(ssrf_findings)["tls.no_http_redirect"].status == "not_tested"
+
+
 def test_real_local_tls_self_signed_and_wrong_hostname_fail(tmp_path) -> None:
     openssl = _find_openssl()
     if not openssl:

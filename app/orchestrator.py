@@ -5,17 +5,19 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from app.config import DEFAULT_SETTINGS, Settings
+from app.remediations import build_remediations
 from app.scanners.cookies import scan_cookies
 from app.scanners.cors_exposure import scan_cors_exposure
 from app.scanners.frontend import scan_frontend
 from app.scanners.headers import scan_headers
 from app.scanners.tls import CertProbeFn, LegacyProbeFn, scan_tls
-from app.schemas import CategoryName, Finding, ScanResponse
-from app.scoring import build_scan_response
-from app.security.fetcher import SafeFetcher
+from app.schemas import CategoryName, CategoryResult, Finding, ScanResponse
+from app.scoring import CATEGORY_ORDER, DEDUCTIONS, build_scan_response
+from app.security.fetcher import CertificateValidationError, SafeFetcher
 from app.security.ssrf import (
     DnsResolver,
     ValidatedTarget,
@@ -82,6 +84,63 @@ async def _run_with_budget(
         )
 
 
+def _build_invalid_cert_response(
+    target_url: str,
+    hostname: str,
+    reason: str,
+    settings: Settings,
+) -> ScanResponse:
+    """Return a 'Not rated' report when the main page has an invalid TLS certificate."""
+    tls_finding = Finding(
+        check_id="tls.invalid_https",
+        title="No valid HTTPS",
+        status="failed",
+        deduction=DEDUCTIONS["tls.invalid_https"],
+        evidence=f"Certificate validation failed for {hostname}: {reason}",
+        owasp_ref="OWASP A02:2021 - Cryptographic Failures",
+    )
+
+    categories: dict[CategoryName, CategoryResult] = {}
+    for cat in CATEGORY_ORDER:
+        max_w = settings.category_max_weights[cat]
+        if cat == "tls":
+            categories[cat] = CategoryResult(
+                score=0.0,
+                max=max_w,
+                is_low=True,
+                issues=[tls_finding.title],
+                findings=[tls_finding],
+            )
+        else:
+            nt_finding = Finding(
+                check_id=f"{cat}.unavailable",
+                title=f"{cat} scan not tested (invalid HTTPS certificate)",
+                status="not_tested",
+                evidence="Main page could not be verified over HTTPS due to an invalid certificate",
+                owasp_ref=_OWASP_MISCONFIG,
+            )
+            categories[cat] = CategoryResult(
+                score=0.0,
+                max=max_w,
+                is_low=False,
+                not_tested=[nt_finding.title],
+                findings=[nt_finding],
+            )
+
+    return ScanResponse(
+        target=target_url,
+        scanned_at=datetime.now(timezone.utc),
+        overall_score=None,
+        rating="Not rated",
+        incomplete=True,
+        score_capped=False,
+        cap_reason=None,
+        categories=categories,
+        low_security_aspects=["tls"],
+        remediations=build_remediations([tls_finding]),
+    )
+
+
 async def run_scan(
     raw_url: str,
     *,
@@ -108,13 +167,22 @@ async def run_scan(
         resolver=_build_pinned_resolver(target, base_resolver),
     )
 
-    # Fetch the main page ONCE; if this fails, raise and return no score.
-    main_response = await active_fetcher.fetch(
-        target.url,
-        max_bytes=settings.max_html_bytes,
-        follow_redirects=True,
-        deadline=deadline,
-    )
+    # Fetch the main page ONCE; invalid cert returns a "Not rated" report,
+    # while all other fetch failures raise and return an error.
+    try:
+        main_response = await active_fetcher.fetch(
+            target.url,
+            max_bytes=settings.max_html_bytes,
+            follow_redirects=True,
+            deadline=deadline,
+        )
+    except CertificateValidationError as exc:
+        return _build_invalid_cert_response(
+            target.url,
+            target.hostname,
+            str(exc),
+            settings,
+        )
 
     # If redirected to a different hostname, build a ValidatedTarget for TLS checks
     final_host = (urlsplit(main_response.final_url).hostname or target.hostname).lower()

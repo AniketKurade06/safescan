@@ -1,6 +1,7 @@
 """Security primitives: SSRF validation, IP-pinned safe fetching, and secret masking."""
 
 from app.security.fetcher import (
+    CertificateValidationError,
     FetchError,
     ResponseTooLargeError,
     SafeFetcher,
@@ -19,6 +20,7 @@ from app.security.ssrf import (
 )
 
 __all__ = [
+    "CertificateValidationError",
     "FetchError",
     "ResponseTooLargeError",
     "SSRFError",
