@@ -68,6 +68,9 @@ class ScanResponse(BaseModel):
     """Output payload for a completed POST /api/scan request."""
 
     target: str
+    entered_url: str | None = None
+    final_url: str | None = None
+    redirected: bool = False
     scanned_at: datetime
     overall_score: float | None = Field(default=None, ge=0.0, le=10.0)
     rating: RatingBadge

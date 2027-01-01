@@ -18,6 +18,7 @@ from app.scanners.tls import CertProbeFn, LegacyProbeFn, scan_tls
 from app.schemas import CategoryName, CategoryResult, Finding, ScanResponse
 from app.scoring import CATEGORY_ORDER, DEDUCTIONS, build_scan_response
 from app.security.fetcher import CertificateValidationError, SafeFetcher
+from app.security.masking import sanitize_url
 from app.security.ssrf import (
     DnsResolver,
     ValidatedTarget,
@@ -127,8 +128,12 @@ def _build_invalid_cert_response(
                 findings=[nt_finding],
             )
 
+    safe_target = sanitize_url(target_url)
     return ScanResponse(
-        target=target_url,
+        target=safe_target,
+        entered_url=safe_target,
+        final_url=safe_target,
+        redirected=False,
         scanned_at=datetime.now(timezone.utc),
         overall_score=None,
         rating="Not rated",
@@ -231,8 +236,15 @@ async def run_scan(
     results = await asyncio.gather(*tasks)
     findings_by_category: dict[CategoryName, list[Finding]] = dict(results)
 
+    sanitized_entered = sanitize_url(target.url)
+    sanitized_final = sanitize_url(main_response.final_url)
+    redirected = sanitized_entered != sanitized_final
+
     return build_scan_response(
-        main_response.final_url,
+        sanitized_final,
         findings_by_category,
         settings=settings,
+        entered_url=sanitized_entered,
+        final_url=sanitized_final,
+        redirected=redirected,
     )

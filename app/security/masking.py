@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from urllib.parse import urlsplit, urlunsplit
 
 # Known intentionally public client-side key prefixes (must not be masked/flagged as secrets)
 _PUBLIC_PREFIXES = ("pk_live_", "pk_test_")
@@ -61,6 +62,24 @@ def _replace_assignment(match: re.Match[str]) -> str:
     if value.startswith(_PUBLIC_PREFIXES):
         return match.group(0)
     return f"{key}{sep}{mask_secret(value)}{quote}"
+
+
+def sanitize_url(url: str) -> str:
+    """Strip userinfo, query string, and fragment so sensitive params never leak."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = host
+    if parts.port is not None and not (
+        (scheme == "http" and parts.port == 80) or (scheme == "https" and parts.port == 443)
+    ):
+        netloc = f"{host}:{parts.port}"
+    path = parts.path or "/"
+    return urlunsplit((scheme, netloc, path, "", ""))
 
 
 def redact_text(text: str) -> str:

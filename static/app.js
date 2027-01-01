@@ -125,7 +125,12 @@
     const lines = [];
     lines.push("# SafeScan Report");
     lines.push("");
-    lines.push("- **Target:** " + escapeMarkdown(data.target));
+    if (data.redirected && data.entered_url && data.final_url) {
+      lines.push("- **Entered URL:** " + escapeMarkdown(data.entered_url));
+      lines.push("- **Final URL:** " + escapeMarkdown(data.final_url));
+    } else {
+      lines.push("- **Target:** " + escapeMarkdown(data.final_url || data.target));
+    }
     lines.push("- **Scanned at:** " + escapeMarkdown(data.scanned_at));
     const scoreText =
       data.overall_score === null || data.overall_score === undefined
@@ -151,6 +156,14 @@
           ":** " +
           escapeMarkdown(cat.score + " / " + cat.max + flag)
       );
+      for (const finding of cat.findings || []) {
+        if (finding.status === "failed") {
+          const ev = finding.evidence
+            ? " — Evidence: " + escapeMarkdown(finding.evidence)
+            : "";
+          lines.push("  - Failed: " + escapeMarkdown(finding.title) + ev);
+        }
+      }
     }
 
     if (Array.isArray(data.remediations) && data.remediations.length > 0) {
@@ -217,8 +230,18 @@
 
     ratingBadgeEl.textContent = data.rating || "Not rated";
     ratingBadgeEl.className = "badge " + ratingClass(data.rating);
-    scanMetaEl.textContent =
-      "Target: " + data.target + "  |  Scanned: " + data.scanned_at;
+    if (data.redirected && data.entered_url && data.final_url) {
+      scanMetaEl.textContent =
+        "Entered: " +
+        data.entered_url +
+        "  ->  Final: " +
+        data.final_url +
+        "  |  Scanned: " +
+        data.scanned_at;
+    } else {
+      scanMetaEl.textContent =
+        "Target: " + (data.final_url || data.target) + "  |  Scanned: " + data.scanned_at;
+    }
 
     if (data.incomplete) {
       incompleteBanner.classList.remove("hidden");
@@ -302,6 +325,19 @@
       }
       const suffix = meta.length > 0 ? " · " + meta.join(", ") : "";
       card.appendChild(makeEl("div", "finding-meta", pct + "%" + suffix));
+
+      const failedFindings = (cat.findings || []).filter(function (f) {
+        return f.status === "failed";
+      });
+      if (failedFindings.length > 0) {
+        const list = makeEl("ul", "finding-list");
+        for (const finding of failedFindings) {
+          list.appendChild(
+            renderFindingItem(CATEGORY_LABELS[catKey] || catKey, finding)
+          );
+        }
+        card.appendChild(list);
+      }
       categoriesList.appendChild(card);
     }
 

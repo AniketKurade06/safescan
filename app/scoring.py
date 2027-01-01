@@ -211,6 +211,9 @@ def build_scan_response(
     *,
     settings: Settings = DEFAULT_SETTINGS,
     scanned_at: datetime | None = None,
+    entered_url: str | None = None,
+    final_url: str | None = None,
+    redirected: bool = False,
 ) -> ScanResponse:
     """Build a complete ScanResponse with scores, OWASP refs, and fixed remediations."""
     result = compute_scores(findings_by_category, settings=settings)
@@ -224,6 +227,9 @@ def build_scan_response(
 
     return ScanResponse(
         target=target,
+        entered_url=entered_url,
+        final_url=final_url,
+        redirected=redirected,
         scanned_at=scanned_at or datetime.now(timezone.utc),
         overall_score=result.overall_score,
         rating=result.rating,
