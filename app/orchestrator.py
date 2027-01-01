@@ -27,7 +27,7 @@ from app.security.ssrf import (
 
 logger = logging.getLogger("safescan.orchestrator")
 
-_OWASP_MISCONFIG = "OWASP A05:2021 - Security Misconfiguration"
+_OWASP_MISCONFIG = "OWASP A02:2025 - Security Misconfiguration"
 
 
 class AuthorizationRequiredError(ValueError):
@@ -97,7 +97,7 @@ def _build_invalid_cert_response(
         status="failed",
         deduction=DEDUCTIONS["tls.invalid_https"],
         evidence=f"Certificate validation failed for {hostname}: {reason}",
-        owasp_ref="OWASP A02:2021 - Cryptographic Failures",
+        owasp_ref="OWASP A04:2025 - Cryptographic Failures",
     )
 
     categories: dict[CategoryName, CategoryResult] = {}

@@ -575,3 +575,102 @@ def test_secret_masking_log_filter() -> None:
     assert filt.filter(record) is True
     assert "ghp_1234567890abcdefghij1234" not in record.msg
     assert "****" in record.msg
+
+
+# ---------------------------------------------------------------------------
+# read_body=False safety tests
+# ---------------------------------------------------------------------------
+
+
+def test_read_body_false_keeps_ip_pinning_host_sni_and_closes_connection() -> None:
+    captured: list[httpx.Request] = []
+    closed_events: list[str] = []
+
+    class _TrackingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            raise AssertionError("Body must not be read when read_body=False")
+            yield b""  # pragma: no cover
+
+        async def aclose(self) -> None:
+            closed_events.append("stream_closed")
+
+    class _TrackingClient(httpx.AsyncClient):
+        async def __aexit__(self, *args, **kwargs) -> None:
+            closed_events.append("client_closed")
+            await super().__aexit__(*args, **kwargs)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200,
+            headers={"Content-Length": "99999999", "X-Test": "ok"},
+            stream=_TrackingStream(),
+        )
+
+    transport = httpx.MockTransport(handler)
+    fetcher = SafeFetcher(
+        resolver=_const_resolver(["93.184.216.34"]),
+        client_factory=lambda timeout: _TrackingClient(
+            transport=transport,
+            trust_env=False,
+            follow_redirects=False,
+            verify=True,
+            timeout=timeout,
+        ),
+    )
+
+    resp = _run(fetcher.fetch("https://example.com/resource", read_body=False))
+    assert resp.status_code == 200
+    assert resp.body == b""
+    assert resp.headers["x-test"] == "ok"
+    assert resp.pinned_ip == "93.184.216.34"
+    assert len(captured) == 1
+    assert captured[0].url.host == "93.184.216.34"
+    assert captured[0].headers["Host"] == "example.com"
+    assert captured[0].headers["Connection"] == "close"
+    assert captured[0].extensions.get("sni_hostname") == "example.com"
+    assert "stream_closed" in closed_events
+    assert "client_closed" in closed_events
+
+
+def test_read_body_false_keeps_ssrf_redirect_and_timeout_protections() -> None:
+    # 1. SSRF on initial target
+    def internal_resolver(hostname: str, port: int) -> list[str]:
+        return ["127.0.0.1"]
+
+    fetcher_ssrf = SafeFetcher(resolver=internal_resolver)
+    with pytest.raises(SSRFError):
+        _run(fetcher_ssrf.fetch("https://internal.example.com/", read_body=False))
+
+    # 2. SSRF on redirect target
+    def redirect_resolver(hostname: str, port: int) -> list[str]:
+        return ["93.184.216.34"] if hostname == "example.com" else ["169.254.169.254"]
+
+    def redirect_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            302,
+            headers={"Location": "http://169.254.169.254/latest/meta-data/"},
+        )
+
+    fetcher_redir = SafeFetcher(
+        resolver=redirect_resolver,
+        client_factory=lambda timeout: httpx.AsyncClient(
+            transport=httpx.MockTransport(redirect_handler),
+            trust_env=False,
+            follow_redirects=False,
+            timeout=timeout,
+        ),
+    )
+    with pytest.raises(SSRFError):
+        _run(fetcher_redir.fetch("https://example.com/start", read_body=False))
+
+    # 3. Exceeded deadline raises ScanTimeoutError
+    with pytest.raises(fetcher_module.ScanTimeoutError):
+        _run(
+            fetcher_redir.fetch(
+                "https://example.com/start",
+                read_body=False,
+                deadline=time.monotonic() - 1.0,
+            )
+        )
+

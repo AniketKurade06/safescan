@@ -1,6 +1,14 @@
 (function () {
   "use strict";
 
+  const CATEGORY_ORDER = [
+    "headers",
+    "tls",
+    "cookies",
+    "cors_exposure",
+    "frontend",
+  ];
+
   const CATEGORY_LABELS = {
     headers: "HTTP Security Headers",
     tls: "HTTPS & TLS Hygiene",
@@ -27,6 +35,7 @@
 
   const lowSection = document.getElementById("low-section");
   const lowList = document.getElementById("low-list");
+  const categoriesList = document.getElementById("categories-list");
   const remediationsSection = document.getElementById("remediations-section");
   const remediationsList = document.getElementById("remediations-list");
 
@@ -186,7 +195,9 @@
       makeEl("div", "finding-title", categoryLabel + " — " + finding.title)
     );
     if (finding.evidence) {
-      li.appendChild(makeEl("div", "finding-meta", finding.evidence));
+      li.appendChild(
+        makeEl("div", "finding-evidence", "Evidence: " + finding.evidence)
+      );
     }
     if (finding.owasp_ref) {
       li.appendChild(makeEl("div", "finding-meta", finding.owasp_ref));
@@ -222,13 +233,13 @@
       capBanner.classList.add("hidden");
     }
 
-    // Low security aspects sorted worst-first
+    // Low security aspects sorted worst-first (always show section)
     clearElement(lowList);
+    lowSection.classList.remove("hidden");
     const lowKeys = Array.isArray(data.low_security_aspects)
       ? data.low_security_aspects
       : [];
     if (lowKeys.length > 0) {
-      lowSection.classList.remove("hidden");
       for (const catKey of lowKeys) {
         const cat = (data.categories || {})[catKey];
         if (!cat) continue;
@@ -254,7 +265,44 @@
         lowList.appendChild(card);
       }
     } else {
-      lowSection.classList.add("hidden");
+      lowList.appendChild(
+        makeEl(
+          "p",
+          "empty-note",
+          "No low-scoring categories — every category scored 60% or higher."
+        )
+      );
+    }
+
+    // All 5 categories breakdown
+    clearElement(categoriesList);
+    for (const catKey of CATEGORY_ORDER) {
+      const cat = (data.categories || {})[catKey];
+      if (!cat) continue;
+      const card = makeEl(
+        "div",
+        cat.is_low ? "category-summary-card low" : "category-summary-card"
+      );
+      card.appendChild(
+        makeEl("div", "category-name", CATEGORY_LABELS[catKey] || catKey)
+      );
+      const pillText = cat.is_low
+        ? cat.score + " / " + cat.max + " — Low"
+        : cat.score + " / " + cat.max;
+      card.appendChild(
+        makeEl("span", cat.is_low ? "score-pill low" : "score-pill", pillText)
+      );
+      const pct = cat.max > 0 ? Math.round((cat.score / cat.max) * 100) : 0;
+      const meta = [];
+      if (Array.isArray(cat.not_tested) && cat.not_tested.length > 0) {
+        meta.push(cat.not_tested.length + " not tested");
+      }
+      if (Array.isArray(cat.issues) && cat.issues.length > 0) {
+        meta.push(cat.issues.length + " issue(s)");
+      }
+      const suffix = meta.length > 0 ? " · " + meta.join(", ") : "";
+      card.appendChild(makeEl("div", "finding-meta", pct + "%" + suffix));
+      categoriesList.appendChild(card);
     }
 
     // Remediations with copy buttons

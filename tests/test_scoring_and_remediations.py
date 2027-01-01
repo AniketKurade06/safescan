@@ -26,7 +26,7 @@ def _fail(check_id: str, title: str, evidence: str | None = None) -> Finding:
         status="failed",
         deduction=DEDUCTIONS.get(check_id, 0.0),
         evidence=evidence,
-        owasp_ref="OWASP A05:2021 - Security Misconfiguration",
+        owasp_ref="OWASP A02:2025 - Security Misconfiguration",
     )
 
 

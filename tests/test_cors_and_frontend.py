@@ -203,6 +203,27 @@ def test_cors_reflection_with_credentials_vs_wildcard_without() -> None:
     assert wildcard["cors.wildcard_no_credentials"].status == "info"
 
 
+def test_cors_check_does_not_fail_on_large_body() -> None:
+    class _LargeExplodingStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            raise AssertionError("CORS check must not download the response body")
+            yield b""  # pragma: no cover
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("Origin"):
+            return httpx.Response(
+                200,
+                headers={"Content-Length": "500000"},
+                stream=_LargeExplodingStream(),
+            )
+        return httpx.Response(404, stream=_RawStream(b""))
+
+    findings = _by_id(
+        asyncio.run(scan_cors_exposure(_main_response(), _make_fetcher(handler)))
+    )
+    assert findings["cors.safe"].status == "passed"
+
+
 # ---------------------------------------------------------------------------
 # Frontend scanner tests
 # ---------------------------------------------------------------------------

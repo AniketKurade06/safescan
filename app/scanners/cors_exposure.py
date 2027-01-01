@@ -11,7 +11,7 @@ from app.scoring import DEDUCTIONS
 from app.security.fetcher import FetchError, SafeFetcher, SafeResponse, ScanTimeoutError
 from app.security.ssrf import SSRFError
 
-_OWASP_MISCONFIG = "OWASP A05:2021 - Security Misconfiguration"
+_OWASP_MISCONFIG = "OWASP A02:2025 - Security Misconfiguration"
 
 _SYNTHETIC_ORIGIN = "https://safescan-check.invalid"
 _CHALLENGE_OR_UNAVAILABLE_STATUSES = {403, 429}
@@ -79,8 +79,8 @@ async def _check_cors(
         resp = await fetcher.fetch(
             main_url,
             headers={"Origin": _SYNTHETIC_ORIGIN},
-            max_bytes=min(settings.max_exposure_bytes, 16 * 1024),
             follow_redirects=False,
+            read_body=False,
             deadline=deadline,
         )
     except (SSRFError, ScanTimeoutError, FetchError) as exc:

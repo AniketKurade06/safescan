@@ -76,7 +76,7 @@ def test_scan_response_supports_evidence_owasp_incomplete_and_cap() -> None:
         status="failed",
         deduction=0.6,
         evidence="Strict-Transport-Security header not present",
-        owasp_ref="OWASP A05:2021 - Security Misconfiguration",
+        owasp_ref="OWASP A02:2025 - Security Misconfiguration",
     )
     categories = {
         "headers": CategoryResult(
@@ -117,7 +117,7 @@ def test_scan_response_supports_evidence_owasp_incomplete_and_cap() -> None:
                 issue="HSTS missing",
                 impact="Users can be downgraded to HTTP on first visit.",
                 fix_snippet='add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;',
-                owasp_ref="OWASP A05:2021 - Security Misconfiguration",
+                owasp_ref="OWASP A02:2025 - Security Misconfiguration",
             )
         ],
     )

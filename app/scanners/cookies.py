@@ -8,9 +8,9 @@ from app.schemas import Finding
 from app.scoring import DEDUCTIONS
 from app.security.fetcher import SafeResponse
 
-_OWASP_CRYPTO = "OWASP A02:2021 - Cryptographic Failures"
-_OWASP_MISCONFIG = "OWASP A05:2021 - Security Misconfiguration"
-_OWASP_ACCESS_CONTROL = "OWASP A01:2021 - Broken Access Control"
+_OWASP_CRYPTO = "OWASP A04:2025 - Cryptographic Failures"
+_OWASP_MISCONFIG = "OWASP A02:2025 - Security Misconfiguration"
+_OWASP_ACCESS_CONTROL = "OWASP A01:2025 - Broken Access Control"
 
 _VALID_SAMESITE = {"strict", "lax", "none"}
 

@@ -212,6 +212,7 @@ class SafeFetcher:
         headers: dict[str, str] | None = None,
         max_bytes: int | None = None,
         follow_redirects: bool = True,
+        read_body: bool = True,
         deadline: float | None = None,
     ) -> SafeResponse:
         """Fetch raw_url safely, validating every redirect hop against SSRF rules."""
@@ -282,22 +283,24 @@ class SafeFetcher:
                                 redirect_next = urljoin(target.url, header_map["location"])
                                 break
 
-                            content_length = header_map.get("content-length")
-                            if content_length is not None:
-                                try:
-                                    if int(content_length) > limit:
-                                        raise ResponseTooLargeError(
-                                            f"Content-Length ({content_length}) exceeds limit of {limit} bytes"
-                                        )
-                                except ValueError:
-                                    pass
-
                             encoding = header_map.get("content-encoding", "")
-                            body = await _read_bounded_body(
-                                resp.aiter_raw(),
-                                content_encoding=encoding,
-                                max_bytes=limit,
-                            )
+                            if read_body:
+                                content_length = header_map.get("content-length")
+                                if content_length is not None:
+                                    try:
+                                        if int(content_length) > limit:
+                                            raise ResponseTooLargeError(
+                                                f"Content-Length ({content_length}) exceeds limit of {limit} bytes"
+                                            )
+                                    except ValueError:
+                                        pass
+                                body = await _read_bounded_body(
+                                    resp.aiter_raw(),
+                                    content_encoding=encoding,
+                                    max_bytes=limit,
+                                )
+                            else:
+                                body = b""
                             return SafeResponse(
                                 initial_url=redirect_chain[0] if redirect_chain else target.url,
                                 final_url=target.url,

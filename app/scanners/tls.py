@@ -17,7 +17,7 @@ from app.scoring import DEDUCTIONS
 from app.security.fetcher import FetchError, SafeFetcher, ScanTimeoutError
 from app.security.ssrf import SSRFError, ValidatedTarget
 
-_OWASP_CRYPTO = "OWASP A02:2021 - Cryptographic Failures"
+_OWASP_CRYPTO = "OWASP A04:2025 - Cryptographic Failures"
 
 ProbeStatus = Literal["passed", "failed", "not_tested"]
 

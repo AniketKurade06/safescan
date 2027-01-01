@@ -11,8 +11,8 @@ from app.scoring import DEDUCTIONS
 from app.security.fetcher import SafeResponse
 from app.security.masking import mask_secret, redact_text
 
-_OWASP_CRYPTO = "OWASP A02:2021 - Cryptographic Failures"
-_OWASP_MISCONFIG = "OWASP A05:2021 - Security Misconfiguration"
+_OWASP_CRYPTO = "OWASP A04:2025 - Cryptographic Failures"
+_OWASP_MISCONFIG = "OWASP A02:2025 - Security Misconfiguration"
 
 # High-confidence secret patterns ONLY (publishable keys like pk_live_/pk_test_ excluded)
 _HIGH_CONFIDENCE_SECRETS: tuple[tuple[str, re.Pattern[str]], ...] = (
