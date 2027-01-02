@@ -65,6 +65,7 @@ Exit codes:
 ### Running Tests
 
 ```bash
+pip install -r requirements-dev.txt
 pytest -v
 ```
 
@@ -111,7 +112,7 @@ Rules:
 - **Limits:** 5-second per-request timeout, 10-second total scan timeout, bounded streaming response reads (2 MB HTML, 64 KB exposure checks) with zip-bomb protection. CORS checks use `read_body=False` so large homepages do not fail.
 - **No crawling or JS execution:** Inspects the target URL (plus standard root paths and opt-in exposure paths) without executing client-side JavaScript or scanning authenticated pages.
 - **Rate limiting:** In-memory sliding window (`10` requests per `60` seconds per client IP by default). On Vercel, the in-memory rate limit is per instance, so it is approximate.
-- **Fixed remediation templates:** `app/remediations.py` provides static copy-paste snippets. `explain_findings_stub` is a disabled placeholder only; no external LLM is called.
+- **Fixed remediation templates:** `app/remediations.py` provides static copy-paste snippets. No external LLM is called.
 
 ## Deployment
 

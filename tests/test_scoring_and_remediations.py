@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.remediations import REMEDIATION_TEMPLATES, build_remediations, explain_findings_stub
+from app.remediations import REMEDIATION_TEMPLATES, build_remediations
 from app.schemas import CategoryName, Finding
 from app.scoring import DEDUCTIONS, build_scan_response, compute_scores, rating_for_score
 
@@ -182,14 +182,13 @@ def test_all_spec_checks_have_remediation_templates() -> None:
     assert rems[0].owasp_ref is not None
 
 
-def test_build_scan_response_and_ai_stub() -> None:
+def test_build_scan_response_and_no_ai_stub() -> None:
+    from app import remediations as rem_module
+
     findings = _empty_findings()
     findings["headers"] = [_fail("headers.hsts_missing", "HSTS missing")]
     resp = build_scan_response("https://example.com", findings)
     assert resp.overall_score == 9.4
     assert resp.rating == "Strong"
     assert len(resp.remediations) == 1
-
-    assert explain_findings_stub(["HSTS missing"], enabled=False) == {}
-    stub = explain_findings_stub(["HSTS missing"], enabled=True)
-    assert "HSTS missing" in stub
+    assert not hasattr(rem_module, "explain_findings_stub")

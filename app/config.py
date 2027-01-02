@@ -45,6 +45,9 @@ class Settings:
     rate_limit_window_seconds: int = 60
     trusted_proxy_count: int = 0
 
+    # Feature flags
+    allow_exposure_checks: bool = False
+
     # Scoring constants
     low_security_threshold: float = 0.6
     critical_score_cap: float = 3.4
@@ -57,9 +60,6 @@ class Settings:
             "frontend": 2.0,
         }
     )
-
-    # Optional AI explanation stub
-    ai_enabled: bool = False
 
     def __post_init__(self) -> None:
         if self.request_timeout_seconds <= 0:
@@ -93,7 +93,7 @@ class Settings:
                 "SAFESCAN_RATE_LIMIT_WINDOW_SECONDS", 60
             ),
             trusted_proxy_count=_get_int("SAFESCAN_TRUSTED_PROXY_COUNT", 0),
-            ai_enabled=_get_bool("SAFESCAN_AI_ENABLED", False),
+            allow_exposure_checks=_get_bool("SAFESCAN_ALLOW_EXPOSURE_CHECKS", False),
         )
 
 

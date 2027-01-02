@@ -14,6 +14,7 @@ DnsResolver = Callable[[str, int], list[str]]
 
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 _METADATA_IP = ipaddress.ip_address("169.254.169.254")
+_AZURE_WIRESERVER_IP = ipaddress.ip_address("168.63.129.16")
 
 
 class SSRFError(ValueError):
@@ -115,8 +116,11 @@ def is_public_ip(ip_str: str) -> bool:
         addr = addr.ipv4_mapped
 
     if isinstance(addr, ipaddress.IPv4Address):
-        if addr == _METADATA_IP or addr in _CGNAT_NETWORK:
+        if addr == _METADATA_IP or addr == _AZURE_WIRESERVER_IP or addr in _CGNAT_NETWORK:
             return False
+
+    if isinstance(addr, ipaddress.IPv6Address) and addr.is_site_local:
+        return False
 
     if (
         addr.is_private

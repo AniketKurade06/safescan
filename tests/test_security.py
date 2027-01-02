@@ -83,12 +83,15 @@ def _run(coro):
         "http://172.31.255.254/",
         "http://192.168.1.10/",
         "http://169.254.169.254/latest/meta-data/",
+        "http://168.63.129.16/",  # Azure WireServer
+        "http://[::ffff:168.63.129.16]/",  # IPv4-mapped IPv6 Azure WireServer
         "http://100.64.0.1/",  # CGNAT
         "http://0.0.0.0/",
         "http://[::1]/",
         "http://[fc00::1]/",
         "http://[fd12:3456::1]/",
         "http://[fe80::1]/",
+        "http://[fec0::1]/",  # IPv6 site-local (deprecated FEC0::/10)
         "http://[::ffff:127.0.0.1]/",  # IPv4-mapped IPv6 loopback
         "http://[::ffff:169.254.169.254]/",  # IPv4-mapped IPv6 metadata
         "http://[::ffff:7f00:1]/",  # IPv4-mapped IPv6 hex form

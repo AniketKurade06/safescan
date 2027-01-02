@@ -20,6 +20,7 @@
   const form = document.getElementById("scan-form");
   const urlInput = document.getElementById("url-input");
   const scanButton = document.getElementById("scan-button");
+  const exposureOptions = document.getElementById("exposure-options");
   const exposureCheckbox = document.getElementById("exposure-checkbox");
   const authorizedCheckbox = document.getElementById("authorized-checkbox");
 
@@ -55,6 +56,23 @@
   const downloadMdBtn = document.getElementById("download-md");
 
   let latestReport = null;
+  let allowExposureChecks = false;
+
+  async function loadClientConfig() {
+    try {
+      const resp = await fetch("/api/config");
+      if (!resp.ok) return;
+      const cfg = await resp.json();
+      allowExposureChecks = Boolean(cfg && cfg.allow_exposure_checks);
+      if (allowExposureChecks && exposureOptions) {
+        exposureOptions.classList.remove("hidden");
+      }
+    } catch (_err) {
+      // Keep exposure checks hidden by default if config cannot be loaded.
+    }
+  }
+
+  loadClientConfig();
 
   function clearElement(el) {
     while (el.firstChild) {
@@ -548,8 +566,8 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           url: url,
-          include_exposure_checks: exposureCheckbox.checked,
-          authorized: authorizedCheckbox.checked,
+          include_exposure_checks: allowExposureChecks && exposureCheckbox.checked,
+          authorized: allowExposureChecks && authorizedCheckbox.checked,
         }),
       });
 

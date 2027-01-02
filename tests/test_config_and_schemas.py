@@ -31,20 +31,21 @@ def test_default_settings_match_spec() -> None:
     assert DEFAULT_SETTINGS.trusted_proxy_count == 0
     assert DEFAULT_SETTINGS.low_security_threshold == 0.6
     assert DEFAULT_SETTINGS.critical_score_cap == 3.4
-    assert DEFAULT_SETTINGS.ai_enabled is False
+    assert DEFAULT_SETTINGS.allow_exposure_checks is False
+    assert not hasattr(DEFAULT_SETTINGS, "ai_enabled")
     assert sum(DEFAULT_SETTINGS.category_max_weights.values()) == pytest.approx(10.0)
 
 
 def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SAFESCAN_REQUEST_TIMEOUT", "3.5")
     monkeypatch.setenv("SAFESCAN_TRUSTED_PROXY_COUNT", "1")
-    monkeypatch.setenv("SAFESCAN_AI_ENABLED", "true")
+    monkeypatch.setenv("SAFESCAN_ALLOW_EXPOSURE_CHECKS", "true")
     monkeypatch.setenv("SAFESCAN_MAX_HTML_BYTES", "1048576")
 
     settings = Settings.from_env()
     assert settings.request_timeout_seconds == 3.5
     assert settings.trusted_proxy_count == 1
-    assert settings.ai_enabled is True
+    assert settings.allow_exposure_checks is True
     assert settings.max_html_bytes == 1048576
 
 

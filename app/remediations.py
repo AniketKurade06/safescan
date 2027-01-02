@@ -1,4 +1,4 @@
-"""Fixed copy-paste remediation templates and optional AI explanation stub."""
+"""Fixed copy-paste remediation templates."""
 
 from __future__ import annotations
 
@@ -182,20 +182,3 @@ def build_remediations(failed_findings: list[Finding]) -> list[Remediation]:
             )
         )
     return items
-
-
-def explain_findings_stub(
-    finding_names: list[str],
-    *,
-    enabled: bool = False,
-) -> dict[str, str]:
-    """Optional AI explanation stub (SPEC Rule 8).
-
-    Accepts finding names only — never page content, headers, or secret values.
-    """
-    if not enabled:
-        return {}
-    return {
-        name: f"AI explanation stub (disabled in v1.0) for finding: {name}"
-        for name in finding_names
-    }

@@ -105,7 +105,13 @@ def test_orchestrator_isolates_crashing_scanner_as_not_tested(monkeypatch: pytes
 
 
 def test_api_returns_400_for_ssrf_invalid_validation_and_unauthorized_exposure() -> None:
-    app = create_app(settings=Settings(rate_limit_requests=20, trusted_proxy_count=0))
+    app = create_app(
+        settings=Settings(
+            rate_limit_requests=20,
+            trusted_proxy_count=0,
+            allow_exposure_checks=True,
+        )
+    )
     client = TestClient(app)
 
     # SSRF targets -> 400 and no internal IP leaked in error body
@@ -237,13 +243,99 @@ def test_api_returns_400_when_getaddrinfo_raises_ebusy(
 
     monkeypatch.setattr(socket, "getaddrinfo", fail_getaddrinfo)
 
-    app = create_app(settings=Settings(rate_limit_requests=20, trusted_proxy_count=0))
+    app = create_app(
+        settings=Settings(
+            rate_limit_requests=20,
+            trusted_proxy_count=0,
+            allow_exposure_checks=True,
+        )
+    )
     client = TestClient(app)
 
     r = client.post("/api/scan", json={"url": "https://nonexistent.invalid"})
     assert r.status_code == 400
     assert r.json()["detail"] == "Could not resolve hostname"
     assert "Device or resource busy" not in r.text
+
+
+def test_exposure_checks_disabled_by_default_returns_403() -> None:
+    app = create_app(settings=Settings(rate_limit_requests=20, trusted_proxy_count=0))
+    client = TestClient(app)
+
+    cfg = client.get("/api/config")
+    assert cfg.status_code == 200
+    assert cfg.json() == {"allow_exposure_checks": False}
+
+    r = client.post(
+        "/api/scan",
+        json={
+            "url": "https://example.com",
+            "include_exposure_checks": True,
+            "authorized": True,
+        },
+    )
+    assert r.status_code == 403
+
+    app_enabled = create_app(
+        settings=Settings(
+            rate_limit_requests=20,
+            trusted_proxy_count=0,
+            allow_exposure_checks=True,
+        )
+    )
+    client_enabled = TestClient(app_enabled)
+    assert client_enabled.get("/api/config").json() == {"allow_exposure_checks": True}
+
+
+def test_security_headers_sent_on_all_responses_without_unsafe_inline() -> None:
+    from pathlib import Path
+
+    app = create_app()
+    client = TestClient(app)
+
+    for method, path, kwargs in (
+        ("GET", "/", {}),
+        ("GET", "/health", {}),
+        ("GET", "/api/config", {}),
+        ("POST", "/api/scan", {"json": {}}),
+    ):
+        resp = client.request(method, path, **kwargs)
+        csp = resp.headers.get("content-security-policy", "")
+        assert "default-src 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        assert "unsafe-inline" not in csp
+        assert resp.headers.get("x-content-type-options") == "nosniff"
+        assert resp.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+        assert "camera=()" in resp.headers.get("permissions-policy", "")
+
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert "style=" not in html.lower()
+    assert "<style" not in html.lower()
+    assert 'id="exposure-options" class="checkboxes hidden"' in html
+
+
+def test_api_docs_and_openapi_disabled() -> None:
+    app = create_app()
+    client = TestClient(app)
+
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
+def test_dev_dependencies_and_gitignore_rules() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    reqs = (root / "requirements.txt").read_text(encoding="utf-8")
+    dev_reqs = (root / "requirements-dev.txt").read_text(encoding="utf-8")
+    gitignore = (root / ".gitignore").read_text(encoding="utf-8")
+
+    assert "pytest" not in reqs.lower()
+    assert "pytest" in dev_reqs.lower()
+    assert ".env.*" in gitignore.splitlines()
+    assert "!.env.example" in gitignore.splitlines()
 
 
 def test_static_ui_served_and_never_uses_unsafe_html_sinks() -> None:

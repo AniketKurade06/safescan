@@ -68,7 +68,28 @@ def create_app(
         title="SafeScan",
         version="1.0.0",
         description="Passive, non-intrusive web security posture & exposure checker.",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
     )
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "img-src 'self'; connect-src 'self'; object-src 'none'; "
+            "base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        response.headers.setdefault(
+            "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+        )
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(
@@ -91,6 +112,10 @@ def create_app(
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/config")
+    async def client_config() -> dict[str, bool]:
+        return {"allow_exposure_checks": cfg.allow_exposure_checks}
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
@@ -123,6 +148,13 @@ def create_app(
             )
             resp.headers["Retry-After"] = str(retry_after)
             return resp
+
+        if payload.include_exposure_checks and not cfg.allow_exposure_checks:
+            return _error_response(
+                403,
+                "Exposure checks disabled",
+                "Exposure checks are disabled on this server.",
+            )
 
         if payload.include_exposure_checks and not payload.authorized:
             return _error_response(
