@@ -33,16 +33,18 @@
   const incompleteBanner = document.getElementById("incomplete-banner");
   const capBanner = document.getElementById("cap-banner");
 
-  const lowSection = document.getElementById("low-section");
-  const lowList = document.getElementById("low-list");
   const categoriesList = document.getElementById("categories-list");
-  const remediationsSection = document.getElementById("remediations-section");
-  const remediationsList = document.getElementById("remediations-list");
+  const findingsSection = document.getElementById("findings-section");
+  const findingsCountEl = document.getElementById("findings-count");
+  const findingsList = document.getElementById("findings-list");
 
+  const passedDetails = document.getElementById("passed-details");
   const passedSummary = document.getElementById("passed-summary");
   const passedList = document.getElementById("passed-list");
+  const skippedDetails = document.getElementById("skipped-details");
   const skippedSummary = document.getElementById("skipped-summary");
   const skippedList = document.getElementById("skipped-list");
+  const notTestedDetails = document.getElementById("not-tested-details");
   const notTestedSummary = document.getElementById("not-tested-summary");
   const notTestedList = document.getElementById("not-tested-list");
   const infoDetails = document.getElementById("info-details");
@@ -68,7 +70,7 @@
   }
 
   function showError(message) {
-    errorBanner.textContent = message;
+    errorBanner.textContent = "Error: " + message;
     errorBanner.classList.remove("hidden");
   }
 
@@ -202,8 +204,14 @@
     URL.revokeObjectURL(url);
   }
 
-  function renderFindingItem(categoryLabel, finding) {
-    const li = makeEl("li", "finding-item");
+  function formatScore(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return String(value ?? "0");
+    return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, "");
+  }
+
+  function renderCompactItem(categoryLabel, finding) {
+    const li = makeEl("li", "compact-item");
     li.appendChild(
       makeEl("div", "finding-title", categoryLabel + " — " + finding.title)
     );
@@ -216,6 +224,84 @@
       li.appendChild(makeEl("div", "finding-meta", finding.owasp_ref));
     }
     return li;
+  }
+
+  function renderSnippetBlock(fixSnippet) {
+    const wrap = makeEl("div", "snippet-block");
+    const header = makeEl("div", "snippet-header");
+    header.appendChild(makeEl("span", "snippet-label", "Fix snippet"));
+
+    const copyBtn = makeEl("button", "secondary copy-btn", "Copy");
+    copyBtn.type = "button";
+    copyBtn.addEventListener("click", function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(fixSnippet || "").then(function () {
+          copyBtn.textContent = "Copied";
+          setTimeout(function () {
+            copyBtn.textContent = "Copy";
+          }, 1500);
+        });
+      }
+    });
+    header.appendChild(copyBtn);
+    wrap.appendChild(header);
+    wrap.appendChild(makeEl("pre", "snippet-pre", fixSnippet));
+    return wrap;
+  }
+
+  function renderUnifiedFindingCard(categoryLabel, finding, remediation) {
+    const card = makeEl("article", "finding-card");
+    const top = makeEl("div", "finding-card-top");
+    const heading = makeEl("div", "finding-card-heading");
+
+    const statusLine = makeEl("div", "finding-status-line");
+    statusLine.appendChild(makeEl("span", "status-label", "Failed"));
+    statusLine.appendChild(makeEl("span", "", categoryLabel));
+    heading.appendChild(statusLine);
+    heading.appendChild(makeEl("div", "finding-title", finding.title));
+    top.appendChild(heading);
+
+    const deduction = Number(finding.deduction || 0);
+    if (deduction > 0) {
+      top.appendChild(
+        makeEl("span", "deduction-tag", "-" + deduction.toFixed(1) + " pts")
+      );
+    }
+    card.appendChild(top);
+
+    const body = makeEl("div", "finding-body");
+    if (finding.evidence) {
+      body.appendChild(
+        makeEl("div", "finding-evidence", "Evidence: " + finding.evidence)
+      );
+    }
+
+    const impactText = remediation && remediation.impact ? remediation.impact : "";
+    if (impactText) {
+      body.appendChild(makeEl("p", "finding-impact", "Impact: " + impactText));
+    }
+
+    const owaspRef =
+      finding.owasp_ref || (remediation && remediation.owasp_ref) || "";
+    if (owaspRef) {
+      body.appendChild(makeEl("div", "finding-meta", owaspRef));
+    }
+
+    if (remediation && remediation.fix_snippet) {
+      body.appendChild(renderSnippetBlock(remediation.fix_snippet));
+    }
+
+    card.appendChild(body);
+    return card;
+  }
+
+  function toggleDetailsSection(detailsEl, summaryEl, label, count) {
+    summaryEl.textContent = label + " (" + count + ")";
+    if (count > 0) {
+      detailsEl.classList.remove("hidden");
+    } else {
+      detailsEl.classList.add("hidden");
+    }
   }
 
   function renderReport(data) {
@@ -234,13 +320,13 @@
       scanMetaEl.textContent =
         "Entered: " +
         data.entered_url +
-        "  ->  Final: " +
+        "  →  Final: " +
         data.final_url +
-        "  |  Scanned: " +
+        "  ·  Scanned: " +
         data.scanned_at;
     } else {
       scanMetaEl.textContent =
-        "Target: " + (data.final_url || data.target) + "  |  Scanned: " + data.scanned_at;
+        "Target: " + (data.final_url || data.target) + "  ·  Scanned: " + data.scanned_at;
     }
 
     if (data.incomplete) {
@@ -256,127 +342,124 @@
       capBanner.classList.add("hidden");
     }
 
-    // Low security aspects sorted worst-first (always show section)
-    clearElement(lowList);
-    lowSection.classList.remove("hidden");
-    const lowKeys = Array.isArray(data.low_security_aspects)
-      ? data.low_security_aspects
-      : [];
-    if (lowKeys.length > 0) {
-      for (const catKey of lowKeys) {
-        const cat = (data.categories || {})[catKey];
-        if (!cat) continue;
-        const card = makeEl("div", "category-card low");
-        const top = makeEl("div", "category-top");
-        top.appendChild(
-          makeEl("span", "category-name", CATEGORY_LABELS[catKey] || catKey)
-        );
-        top.appendChild(
-          makeEl("span", "score-pill low", cat.score + " / " + cat.max + " — Low")
-        );
-        card.appendChild(top);
-
-        const list = makeEl("ul", "finding-list");
-        for (const finding of cat.findings || []) {
-          if (finding.status === "failed") {
-            list.appendChild(
-              renderFindingItem(CATEGORY_LABELS[catKey] || catKey, finding)
-            );
-          }
-        }
-        card.appendChild(list);
-        lowList.appendChild(card);
+    // Index remediations by issue title so each finding is shown only once
+    const remediations = Array.isArray(data.remediations) ? data.remediations : [];
+    const remediationByIssue = new Map();
+    for (const rem of remediations) {
+      if (rem && rem.issue && !remediationByIssue.has(rem.issue)) {
+        remediationByIssue.set(rem.issue, rem);
       }
-    } else {
-      lowList.appendChild(
-        makeEl(
-          "p",
-          "empty-note",
-          "No low-scoring categories — every category scored 60% or higher."
-        )
-      );
     }
 
-    // All 5 categories breakdown
+    // Category bars: name, bar, and score only (plus explicit Low text tag)
     clearElement(categoriesList);
+    const allFailed = [];
+    const matchedIssues = new Set();
+
     for (const catKey of CATEGORY_ORDER) {
       const cat = (data.categories || {})[catKey];
       if (!cat) continue;
+      const label = CATEGORY_LABELS[catKey] || catKey;
+
       const card = makeEl(
         "div",
-        cat.is_low ? "category-summary-card low" : "category-summary-card"
+        cat.is_low ? "category-bar-row low" : "category-bar-row"
       );
-      card.appendChild(
-        makeEl("div", "category-name", CATEGORY_LABELS[catKey] || catKey)
-      );
-      const pillText = cat.is_low
-        ? cat.score + " / " + cat.max + " — Low"
-        : cat.score + " / " + cat.max;
-      card.appendChild(
-        makeEl("span", cat.is_low ? "score-pill low" : "score-pill", pillText)
-      );
-      const pct = cat.max > 0 ? Math.round((cat.score / cat.max) * 100) : 0;
-      const meta = [];
-      if (Array.isArray(cat.not_tested) && cat.not_tested.length > 0) {
-        meta.push(cat.not_tested.length + " not tested");
+      card.appendChild(makeEl("div", "category-bar-name", label));
+
+      const track = makeEl("div", "category-bar-track");
+      track.setAttribute("role", "progressbar");
+      track.setAttribute("aria-label", label);
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", String(cat.max));
+      track.setAttribute("aria-valuenow", String(cat.score));
+      const pct = cat.max > 0 ? Math.max(0, Math.min(100, (cat.score / cat.max) * 100)) : 0;
+      const fill = makeEl("div", "category-bar-fill");
+      fill.style.width = pct.toFixed(1) + "%";
+      track.appendChild(fill);
+      card.appendChild(track);
+
+      const scoreEl = makeEl("div", "category-bar-score");
+      if (cat.is_low) {
+        scoreEl.appendChild(makeEl("span", "low-tag", "Low"));
       }
-      if (Array.isArray(cat.issues) && cat.issues.length > 0) {
-        meta.push(cat.issues.length + " issue(s)");
-      }
-      const suffix = meta.length > 0 ? " · " + meta.join(", ") : "";
-      card.appendChild(makeEl("div", "finding-meta", pct + "%" + suffix));
+      scoreEl.appendChild(
+        makeEl("span", "", formatScore(cat.score) + " / " + formatScore(cat.max))
+      );
+      card.appendChild(scoreEl);
+      categoriesList.appendChild(card);
 
       const failedFindings = (cat.findings || []).filter(function (f) {
         return f.status === "failed";
       });
-      if (failedFindings.length > 0) {
-        const list = makeEl("ul", "finding-list");
-        for (const finding of failedFindings) {
-          list.appendChild(
-            renderFindingItem(CATEGORY_LABELS[catKey] || catKey, finding)
-          );
-        }
-        card.appendChild(list);
-      }
-      categoriesList.appendChild(card);
-    }
-
-    // Remediations with copy buttons
-    clearElement(remediationsList);
-    const remediations = Array.isArray(data.remediations) ? data.remediations : [];
-    if (remediations.length > 0) {
-      remediationsSection.classList.remove("hidden");
-      for (const rem of remediations) {
-        const card = makeEl("div", "remediation-card");
-        const header = makeEl("div", "remediation-header");
-        header.appendChild(makeEl("div", "finding-title", rem.issue));
-
-        const copyBtn = makeEl("button", "secondary", "Copy");
-        copyBtn.type = "button";
-        copyBtn.addEventListener("click", function () {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(rem.fix_snippet || "").then(function () {
-              copyBtn.textContent = "Copied";
-              setTimeout(function () {
-                copyBtn.textContent = "Copy";
-              }, 1500);
-            });
-          }
+      for (const finding of failedFindings) {
+        allFailed.push({
+          categoryLabel: label,
+          finding: finding,
+          remediation: remediationByIssue.get(finding.title) || null,
         });
-        header.appendChild(copyBtn);
-        card.appendChild(header);
-        card.appendChild(makeEl("div", "finding-meta", rem.impact));
-        if (rem.owasp_ref) {
-          card.appendChild(makeEl("div", "finding-meta", rem.owasp_ref));
-        }
-        card.appendChild(makeEl("pre", "snippet-pre", rem.fix_snippet));
-        remediationsList.appendChild(card);
+        matchedIssues.add(finding.title);
       }
-    } else {
-      remediationsSection.classList.add("hidden");
     }
 
-    // Collapsible sections: Passed, Skipped, Not Tested, Informational
+    // Order failed findings by points lost (descending)
+    allFailed.sort(function (a, b) {
+      return Number(b.finding.deduction || 0) - Number(a.finding.deduction || 0);
+    });
+
+    // Render unified findings list (hidden if zero items)
+    clearElement(findingsList);
+    for (const entry of allFailed) {
+      findingsList.appendChild(
+        renderUnifiedFindingCard(
+          entry.categoryLabel,
+          entry.finding,
+          entry.remediation
+        )
+      );
+    }
+
+    // Any unmatched remediation items (safety fallback so nothing is dropped)
+    let extraCount = 0;
+    for (const rem of remediations) {
+      if (rem && rem.issue && !matchedIssues.has(rem.issue)) {
+        const card = makeEl("article", "finding-card");
+        const top = makeEl("div", "finding-card-top");
+        const heading = makeEl("div", "finding-card-heading");
+        const statusLine = makeEl("div", "finding-status-line");
+        statusLine.appendChild(makeEl("span", "status-label", "Failed"));
+        heading.appendChild(statusLine);
+        heading.appendChild(makeEl("div", "finding-title", rem.issue));
+        top.appendChild(heading);
+        card.appendChild(top);
+
+        const body = makeEl("div", "finding-body");
+        if (rem.impact) {
+          body.appendChild(makeEl("p", "finding-impact", "Impact: " + rem.impact));
+        }
+        if (rem.owasp_ref) {
+          body.appendChild(makeEl("div", "finding-meta", rem.owasp_ref));
+        }
+        if (rem.fix_snippet) {
+          body.appendChild(renderSnippetBlock(rem.fix_snippet));
+        }
+        card.appendChild(body);
+        findingsList.appendChild(card);
+        extraCount += 1;
+      }
+    }
+
+    const totalFindings = allFailed.length + extraCount;
+    if (totalFindings > 0) {
+      findingsCountEl.textContent =
+        totalFindings === 1 ? "1 item · sorted by points lost" : totalFindings + " items · sorted by points lost";
+      findingsSection.classList.remove("hidden");
+    } else {
+      findingsCountEl.textContent = "";
+      findingsSection.classList.add("hidden");
+    }
+
+    // Collapsible sections: Passed, Skipped, Not Tested, Informational (hide when zero)
     clearElement(passedList);
     clearElement(skippedList);
     clearElement(notTestedList);
@@ -391,30 +474,25 @@
       const label = CATEGORY_LABELS[catKey] || catKey;
       for (const finding of cat.findings || []) {
         if (finding.status === "passed") {
-          passedList.appendChild(renderFindingItem(label, finding));
+          passedList.appendChild(renderCompactItem(label, finding));
           passedCount += 1;
         } else if (finding.status === "skipped") {
-          skippedList.appendChild(renderFindingItem(label, finding));
+          skippedList.appendChild(renderCompactItem(label, finding));
           skippedCount += 1;
         } else if (finding.status === "not_tested") {
-          notTestedList.appendChild(renderFindingItem(label, finding));
+          notTestedList.appendChild(renderCompactItem(label, finding));
           notTestedCount += 1;
         } else if (finding.status === "info") {
-          infoList.appendChild(renderFindingItem(label, finding));
+          infoList.appendChild(renderCompactItem(label, finding));
           infoCount += 1;
         }
       }
     }
 
-    passedSummary.textContent = "Passed Checks (" + passedCount + ")";
-    skippedSummary.textContent = "Skipped Checks (" + skippedCount + ")";
-    notTestedSummary.textContent = "Not Tested Checks (" + notTestedCount + ")";
-    infoSummary.textContent = "Informational Notes (" + infoCount + ")";
-    if (infoCount > 0) {
-      infoDetails.classList.remove("hidden");
-    } else {
-      infoDetails.classList.add("hidden");
-    }
+    toggleDetailsSection(passedDetails, passedSummary, "Passed checks", passedCount);
+    toggleDetailsSection(skippedDetails, skippedSummary, "Skipped checks", skippedCount);
+    toggleDetailsSection(notTestedDetails, notTestedSummary, "Not tested checks", notTestedCount);
+    toggleDetailsSection(infoDetails, infoSummary, "Informational notes", infoCount);
   }
 
   exposureCheckbox.addEventListener("change", function () {
@@ -450,18 +528,18 @@
 
     const url = urlInput.value.trim();
     if (!url) {
-      showError("Please enter a valid public URL.");
+      showError("Please enter a valid public URL");
       return;
     }
     if (exposureCheckbox.checked && !authorizedCheckbox.checked) {
       showError(
-        "Please confirm you are authorised to test this site before running exposure checks."
+        "Please confirm you are authorised to test this site before running exposure checks"
       );
       return;
     }
 
     scanButton.disabled = true;
-    showStatus("Scanning target passively (up to 10 seconds)...");
+    showStatus("Scanning target passively (up to 10 seconds)");
     resultsEl.classList.add("hidden");
 
     try {
