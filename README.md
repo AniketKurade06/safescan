@@ -2,9 +2,13 @@
 
 One-click passive web security posture and exposure checker built with FastAPI.
 
+Live demo: https://safescan-pied.vercel.app
+
 ## Passive Scan Disclaimer
 
 SafeScan performs **passive, non-intrusive external configuration and exposure checks only**. It does not run active exploitation payloads (no SQLi, XSS, brute force, or authenticated testing) and does not guarantee detection of deep server-side vulnerabilities such as SQL Injection, RCE, or IDOR. Those require explicit authorization and active DAST or manual penetration testing.
+
+Exposure checks (`/.env` and `/.git/config`) are **only for sites you own or are authorised to test**.
 
 ## Setup
 
@@ -33,7 +37,7 @@ curl -X POST http://127.0.0.1:8000/api/scan \
   -d '{"url": "https://example.com"}'
 ```
 
-Root exposure checks (`/.env` and `/.git/config`) are **off by default** and require both flags:
+Root exposure checks (`/.env` and `/.git/config`) are **off by default** and are only for sites you own or are authorised to test. They require both flags:
 
 ```json
 {
@@ -106,15 +110,30 @@ Rules:
 - **SSRF protection:** Allows only `http` and `https` on ports `80` and `443`; resolves DNS and rejects private, loopback, link-local, CGNAT, multicast, and IPv4-mapped IPv6 addresses; pins connections to validated IPs while preserving `Host` and TLS `sni_hostname`; re-validates every redirect hop (max 5); disables environment proxies (`trust_env=False`).
 - **Limits:** 5-second per-request timeout, 10-second total scan timeout, bounded streaming response reads (2 MB HTML, 64 KB exposure checks) with zip-bomb protection. CORS checks use `read_body=False` so large homepages do not fail.
 - **No crawling or JS execution:** Inspects the target URL (plus standard root paths and opt-in exposure paths) without executing client-side JavaScript or scanning authenticated pages.
-- **Rate limiting:** In-memory sliding window (`10` requests per `60` seconds per client IP by default).
+- **Rate limiting:** In-memory sliding window (`10` requests per `60` seconds per client IP by default). On Vercel, the in-memory rate limit is per instance, so it is approximate.
 - **Fixed remediation templates:** `app/remediations.py` provides static copy-paste snippets. `explain_findings_stub` is a disabled placeholder only; no external LLM is called.
 
-## Render Deployment
+## Deployment
+
+### Vercel
+
+1. Import this repository into Vercel as a FastAPI project (`app/main.py` exposes `app`).
+2. Add the environment variable:
+   - `SAFESCAN_TRUSTED_PROXY_COUNT=1` so rate limiting reads the client IP added by Vercel's proxy rather than a spoofed leftmost `X-Forwarded-For` entry.
+   - Optional overrides: `SAFESCAN_REQUEST_TIMEOUT`, `SAFESCAN_SCAN_TIMEOUT`, `SAFESCAN_MAX_REDIRECTS`, `SAFESCAN_MAX_HTML_BYTES`, `SAFESCAN_MAX_EXPOSURE_BYTES`, `SAFESCAN_RATE_LIMIT_REQUESTS`, `SAFESCAN_RATE_LIMIT_WINDOW_SECONDS`.
+3. Deploy. On Vercel, the in-memory rate limit is per instance, so it is approximate.
+
+### Docker (Alternative)
 
 Deploy using the included `Dockerfile` (runs as non-root user `safescan` and binds to `${PORT:-8000}`):
 
+```bash
+docker build -t safescan .
+docker run -p 8000:8000 -e SAFESCAN_TRUSTED_PROXY_COUNT=0 safescan
+```
+
 - **Environment variables:**
-  - `PORT`: Provided automatically by Render (defaults to `8000` locally).
-  - `SAFESCAN_TRUSTED_PROXY_COUNT`: Set to `1` on Render so rate limiting reads the client IP added by Render's reverse proxy rather than a spoofed leftmost `X-Forwarded-For` entry. Keep `0` when running directly without a proxy.
+  - `PORT`: Listening port (defaults to `8000`).
+  - `SAFESCAN_TRUSTED_PROXY_COUNT`: Set to `1` behind a single reverse proxy (such as Render) so rate limiting reads the client IP added by the proxy rather than a spoofed leftmost `X-Forwarded-For` entry. Keep `0` when running directly without a proxy.
   - Optional overrides: `SAFESCAN_REQUEST_TIMEOUT`, `SAFESCAN_SCAN_TIMEOUT`, `SAFESCAN_MAX_REDIRECTS`, `SAFESCAN_MAX_HTML_BYTES`, `SAFESCAN_MAX_EXPOSURE_BYTES`, `SAFESCAN_RATE_LIMIT_REQUESTS`, `SAFESCAN_RATE_LIMIT_WINDOW_SECONDS`.
 - **Health check path:** `/health`
