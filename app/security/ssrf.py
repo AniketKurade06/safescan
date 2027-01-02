@@ -154,8 +154,8 @@ def default_dns_resolver(hostname: str, port: int) -> list[str]:
     """Resolve hostname using the system resolver and deduplicate returned IPs."""
     try:
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise SSRFError(f"Could not resolve hostname '{hostname}': {exc}") from exc
+    except OSError as exc:
+        raise SSRFError("Could not resolve hostname") from exc
 
     ips: list[str] = []
     seen: set[str] = set()

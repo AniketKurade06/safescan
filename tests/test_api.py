@@ -226,6 +226,26 @@ def test_invalid_certificate_on_main_page_returns_not_rated_report() -> None:
         assert len(resp.categories[cat].not_tested) == 1
 
 
+def test_api_returns_400_when_getaddrinfo_raises_ebusy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import errno
+    import socket
+
+    def fail_getaddrinfo(*args, **kwargs):
+        raise OSError(errno.EBUSY, "Device or resource busy")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fail_getaddrinfo)
+
+    app = create_app(settings=Settings(rate_limit_requests=20, trusted_proxy_count=0))
+    client = TestClient(app)
+
+    r = client.post("/api/scan", json={"url": "https://nonexistent.invalid"})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Could not resolve hostname"
+    assert "Device or resource busy" not in r.text
+
+
 def test_static_ui_served_and_never_uses_unsafe_html_sinks() -> None:
     from pathlib import Path
 
